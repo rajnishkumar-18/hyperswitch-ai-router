@@ -157,13 +157,27 @@ Benchmarked against the FastAPI + ONNX routing hot path (`load_tests/`):
 
 ## 🔌 Core API Endpoints
 
+All endpoints below can be tested live via the [Interactive Swagger UI (`/docs`)](https://hyperswitch-ai-router.onrender.com/docs):
+
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/` | Service metadata and quick links to health & Swagger docs |
-| `GET` | `/health` | Live check confirming `redis_mode: "upstash_lua"` and `onnx_loaded: "True"` |
-| `POST` | `/v1/route` | Accepts transaction context and returns the optimal gateway + sub-ms decision latency |
-| `POST` | `/v1/feedback` | Ingests payment outcome, atomically updates Redis Lua windows, and updates LinUCB bandit weights |
-| `GET` | `/v1/metrics` | Returns live per-gateway rolling SR, circuit breaker state (`CLOSED`/`OPEN`), cold-start status, and telemetry |
+| `GET` | `/` | Returns live service metadata and quick links to `/health` and `/docs` |
+| `GET` | `/health` | Verifies live `upstash_lua` Redis mode and loaded ONNX Runtime session |
+| `POST` | `/v1/route` | Accepts transaction context and returns the optimal gateway, fallback list, routing strategy, predicted SR, MDR rate, and sub-ms decision latency |
+| `POST` | `/v1/feedback` | Ingests payment outcome (`is_success`, latency, error code), updates LinUCB weights & circuit breaker, and logs asynchronously to Upstash Redis Lua + Neon PostgreSQL |
+| `POST` | `/v1/gateways/register` | Dynamically registers a new payment gateway under the **5% cold-start exploration cap** (until 50 transactions) |
+| `POST` | `/v1/chaos/inject` | Injects custom real-time `failure_rate` and `extra_latency_ms` on any gateway to test self-healing failover |
+| `POST` | `/v1/chaos/reset` | Clears all active chaos rules and restores all gateways to normal operation |
+| `GET` | `/v1/metrics` | Returns live per-gateway MDR, total transactions, lifetime SR, cold-start flag, circuit breaker health, and active chaos rules |
+
+**Verified Live `/health` Response:**
+```json
+{
+  "status": "ok",
+  "redis_mode": "upstash_lua",
+  "onnx_loaded": "True"
+}
+```
 
 ---
 
