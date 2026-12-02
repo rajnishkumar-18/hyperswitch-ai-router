@@ -23,15 +23,14 @@ Built to protect merchant **GMV (Gross Merchandise Value)** during sudden bank/g
 
 ## 🚀 Live Deployment Links
 
-| Component | Live URL | Purpose |
+| Component | Live URL | What Opens / Purpose |
 | :--- | :--- | :--- |
-| **Live Chaos Console (UI)** | [`hyperswitch-ai-router.streamlit.app`](https://hyperswitch-ai-router-ekv6bfnbjmkwfnryzjxekr.streamlit.app) | Real-time SR vs Static Router chart, Saved GMV, Net MDR Savings, live outage injection & cold-start testing |
-| **FastAPI Interactive Docs** | [`hyperswitch-ai-router.onrender.com/docs`](https://hyperswitch-ai-router.onrender.com/docs) | Swagger UI to test `/v1/route`, `/v1/feedback`, and `/v1/metrics` directly |
-| **Backend Health Check** | [`hyperswitch-ai-router.onrender.com/health`](https://hyperswitch-ai-router.onrender.com/health) | Verifies live `upstash_lua` Redis mode and loaded ONNX runtime session |
-| **Service Root Status** | [`hyperswitch-ai-router.onrender.com`](https://hyperswitch-ai-router.onrender.com) | Live service status metadata and quick endpoint directory |
+| **Live Chaos Console (UI)** | [`hyperswitch-ai-router.streamlit.app`](https://hyperswitch-ai-router-ekv6bfnbjmkwfnryzjxekr.streamlit.app) | Interactive Streamlit dashboard — live SR vs. Static Router chart, Saved GMV, Net MDR Savings, and real-time outage/cold-start controls |
+| **Interactive API Docs (Swagger UI)** | [`hyperswitch-ai-router.onrender.com/docs`](https://hyperswitch-ai-router.onrender.com/docs) | Interactive OpenAPI UI (`GET` / `POST` panels with **Try it out**) to test routing, feedback, gateway registration, and chaos injection directly in the browser |
+| **Backend Health Check (JSON)** | [`hyperswitch-ai-router.onrender.com/health`](https://hyperswitch-ai-router.onrender.com/health) | Live JSON probe verifying Upstash Redis Lua mode and ONNX Runtime session (`{"status":"ok","redis_mode":"upstash_lua","onnx_loaded":"True"}`) |
+| **Service Root Status (JSON)** | [`hyperswitch-ai-router.onrender.com`](https://hyperswitch-ai-router.onrender.com) | Live service metadata JSON (`{"service":"Hyperswitch AI Adaptive Payment Router","status":"live","health":"/health","docs":"/docs"}`) |
 
-> **Reviewer Note:** The Dockerized FastAPI backend runs on Render's free tier (auto-sleeps after 15 minutes of inactivity). If the dashboard shows an initial cold delay, open `/health` once (~45 s wake-up) before running live traffic.
-
+> **Reviewer Note:** The Dockerized FastAPI backend runs on Render's free tier (auto-sleeps after 15 minutes of inactivity). If the dashboard shows an initial cold delay, open [`/health`](https://hyperswitch-ai-router.onrender.com/health) once (~45 s wake-up) to confirm `upstash_lua` and `onnx_loaded: "True"` before running live traffic.
 ---
 
 ## 🎯 Why This Matters: Static Rules vs. Adaptive AI Routing
