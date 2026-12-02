@@ -17,8 +17,7 @@ def get_api_url() -> str:
             return str(st.secrets["API_URL"]).rstrip("/")
     except Exception:
         pass
-    return os.getenv("API_URL", "http://127.0.0.1:8000").rstrip("/")
-
+    return os.getenv("API_URL", "https://hyperswitch-ai-router.onrender.com").rstrip("/")
 
 API_URL = get_api_url()
 
