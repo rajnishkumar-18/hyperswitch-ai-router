@@ -46,18 +46,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get("/health")
-async def health_check() -> Dict[str, str]:
 @app.get("/")
-async def root():
+async def root() -> Dict[str, str]:
     return {
-        "status": "ok",
-        "redis_mode": "upstash_lua" if state_store.redis_client else "local_ram",
-        "onnx_loaded": str(onnx_scorer.session is not None),
         "service": "Hyperswitch AI Adaptive Payment Router",
         "status": "live",
         "health": "/health",
         "docs": "/docs",
+    }
+
+
+@app.get("/health")
+async def health_check() -> Dict[str, str]:
+    return {
+        "status": "ok",
+        "redis_mode": "upstash_lua" if state_store.redis_client else "local_ram",
+        "onnx_loaded": str(onnx_scorer.session is not None),
     }
 
 
