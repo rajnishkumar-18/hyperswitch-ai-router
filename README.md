@@ -13,12 +13,14 @@ Built to protect merchant **GMV (Gross Merchandise Value)** during sudden bank/g
 
 ---
 
-## 🖥️ Live Chaos Console Preview
+## 🧪 Live Chaos Testing Playbook (Try It Yourself)
 
-![Hyperswitch AI Adaptive Payment Router - Live Chaos Console](assets/chaos-console.png)
+Open the [Live Chaos Console](https://hyperswitch-ai-router-ekv6bfnbjmkwfnryzjxekr.streamlit.app) and run these 4 real-world scenarios from the left sidebar:
 
-> **Live Interactive Demo:** Open the [Chaos Console](https://hyperswitch-ai-router-ekv6bfnbjmkwfnryzjxekr.streamlit.app/), click **Start / Pause Live Traffic**, and trigger **Crash HDFC Direct (85% Failure)** or **Crash Razorpay (80% Failure)** to watch the AI router isolate failing gateways and preserve GMV in real time.
-
+1. **Steady-State Baseline:** Click **Start / Pause Live Traffic** (or **Send 20 Transactions Now**) to observe sub-millisecond decision latency and MDR-optimized routing across healthy gateways.
+2. **Flash Bank Outage (`Crash HDFC Direct (85% Failure)`):** Watch the Static Rule Router's success rate plummet while the AI Bandit Router trips the circuit breaker to `OPEN`, shifts volume to healthy gateways, and drives up **Saved GMV (Protected Revenue)**.
+3. **Multi-Gateway Degradation (`Crash Razorpay (80% Failure)` + `Add 4s Timeout on PayU`):** Verify how latency penalties and failure detection dynamically rebalance traffic across remaining healthy rails.
+4. **Recovery & Cold-Start Test (`Recover All Gateways` + `Test Cold-Start Guardrail`):** Confirm that healed gateways transition cleanly back to `CLOSED` after cooldown, while newly onboarded processors remain protected under the **5% Cold-Start Cap**.
 ---
 
 ## 🚀 Live Deployment Links
