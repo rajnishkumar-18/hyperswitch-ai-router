@@ -8,9 +8,10 @@ class PaymentContext(BaseModel):
     currency: str = Field(default="INR")
     payment_method: Literal["UPI", "CARD", "NETBANKING"] = "UPI"
     issuer_bank: str = Field(..., examples=["HDFC", "SBI", "ICICI", "AXIS"])
-    card_bin: Optional[str] = Field(default=None, min_length=6, max_length=6, examples=["411111"])
+    card_bin: Optional[str] = Field(default=None, min_length=6, max_length=8, examples=["411111"])
     card_network: Optional[Literal["VISA", "MASTERCARD", "RUPAY"]] = None
     hour_of_day: int = Field(default=20, ge=0, le=23)
+    routing_policy: Literal["AUTO", "LINUCB", "THOMPSON_SAMPLING"] = "AUTO"
 
 
 class RouteResponse(BaseModel):
@@ -19,12 +20,17 @@ class RouteResponse(BaseModel):
     fallback_gateways: List[str]
     routing_strategy: Literal[
         "LINUCB_OPTIMIZED",
+        "THOMPSON_SAMPLING_OPTIMIZED",
+        "PREDICTIVE_PREEMPTIVE_REROUTE",
+        "HIGH_VALUE_GMV_SHIELD",
         "COLD_START_THOMPSON_5PCT",
         "CANARY_RECOVERY_PROBE",
         "FAIL_OPEN_STATIC",
     ]
     predicted_sr: float
     mdr_rate: float
+    pre_failure_risk: float = 0.0
+    decision_reason: str = ""
     decision_latency_ms: float
 
 
@@ -46,3 +52,14 @@ class ChaosConfigRequest(BaseModel):
 class NewGatewayRequest(BaseModel):
     gateway_name: str
     mdr_rate: float = Field(..., ge=0.0, le=0.05)
+
+
+class PolicyModeRequest(BaseModel):
+    policy_mode: Literal["LINUCB", "THOMPSON_SAMPLING"]
+
+
+class MaintenanceWindowRequest(BaseModel):
+    issuer_bank: str = Field(..., examples=["HDFC", "SBI"])
+    start_hour: int = Field(default=2, ge=0, le=23)
+    end_hour: int = Field(default=3, ge=0, le=23)
+    force_active: bool = Field(default=True)

@@ -10,11 +10,14 @@ from .bandit_engine import AdaptiveBanditRouter
 from .circuit_breaker import GatewayCircuitBreaker
 from .db import StateStore
 from .onnx_scorer import OnnxSuccessScorer
+from .predictive_radar import PredictiveFailureRadar
 from .schemas import (
     ChaosConfigRequest,
     FeedbackRequest,
+    MaintenanceWindowRequest,
     NewGatewayRequest,
     PaymentContext,
+    PolicyModeRequest,
     RouteResponse,
 )
 from .security import ZeroPanPCIMiddleware
@@ -24,7 +27,13 @@ load_dotenv()
 state_store = StateStore()
 circuit_breaker = GatewayCircuitBreaker()
 onnx_scorer = OnnxSuccessScorer()
-router_engine = AdaptiveBanditRouter(state_store, circuit_breaker, onnx_scorer)
+predictive_radar = PredictiveFailureRadar()
+router_engine = AdaptiveBanditRouter(
+    state_store,
+    circuit_breaker,
+    onnx_scorer,
+    predictive_radar=predictive_radar,
+)
 
 
 @asynccontextmanager
@@ -36,7 +45,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Rautiq — Autonomous AI Payment Router",
-    version="2.0.0",
+    version="2.1.0",
     lifespan=lifespan,
 )
 
@@ -54,9 +63,11 @@ app.add_middleware(
 async def root() -> Dict[str, object]:
     return {
         "service": "Rautiq — Autonomous AI Payment Router",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "status": "live",
         "pci_boundary": "zero_pan_enforced",
+        "predictive_radar": "active",
+        "active_policy": router_engine.policy_mode,
         "compatible_with": ["Hyperswitch", "Stripe", "Razorpay", "Custom Orchestrators"],
         "health": "/health",
         "docs": "/docs",
@@ -71,13 +82,15 @@ async def health_check() -> Dict[str, str]:
         "redis_mode": "upstash_lua" if state_store.redis_client else "local_ram",
         "onnx_loaded": str(onnx_scorer.session is not None),
         "pci_guardrail": "active",
+        "predictive_radar": "active",
+        "active_policy": router_engine.policy_mode,
     }
 
 
 @app.post("/v1/route", response_model=RouteResponse)
 async def route_payment(ctx: PaymentContext) -> RouteResponse:
     t0 = time.perf_counter()
-    selected, fallbacks, strategy, pred_sr = router_engine.select_gateway(ctx)
+    selected, fallbacks, strategy, pred_sr, risk_score, reason = router_engine.select_gateway(ctx)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     return RouteResponse(
@@ -87,15 +100,33 @@ async def route_payment(ctx: PaymentContext) -> RouteResponse:
         routing_strategy=strategy,
         predicted_sr=round(pred_sr, 4),
         mdr_rate=router_engine.mdr_rates[selected],
+        pre_failure_risk=round(risk_score, 4),
+        decision_reason=reason,
         decision_latency_ms=round(elapsed_ms, 3),
     )
 
 
 @app.post("/v1/feedback")
 async def record_feedback(payload: FeedbackRequest, bg: BackgroundTasks) -> Dict[str, str | float]:
-    reward = router_engine.update_online(payload.context, payload.gateway, payload.is_success)
+    reward = router_engine.update_online(
+        payload.context,
+        payload.gateway,
+        payload.is_success,
+        payload.gateway_latency_ms,
+    )
+    predictive_radar.record_outcome(
+        payload.gateway,
+        payload.context.payment_method,
+        payload.context.issuer_bank,
+        payload.gateway_latency_ms,
+        payload.is_success,
+        payload.error_code,
+    )
     circuit_breaker.record_outcome(
-        payload.gateway, payload.is_success, payload.gateway_latency_ms, payload.error_code
+        payload.gateway,
+        payload.is_success,
+        payload.gateway_latency_ms,
+        payload.error_code,
     )
 
     bg.add_task(
@@ -120,6 +151,28 @@ async def record_feedback(payload: FeedbackRequest, bg: BackgroundTasks) -> Dict
     return {"status": "accepted", "computed_reward": round(reward, 4)}
 
 
+@app.post("/v1/policy/mode")
+async def update_policy_mode(req: PolicyModeRequest) -> Dict[str, str]:
+    router_engine.set_policy_mode(req.policy_mode)
+    return {"status": "updated", "active_policy": router_engine.policy_mode}
+
+
+@app.post("/v1/radar/maintenance")
+async def set_maintenance_window(req: MaintenanceWindowRequest) -> Dict[str, object]:
+    predictive_radar.set_maintenance_window(
+        req.issuer_bank,
+        req.start_hour,
+        req.end_hour,
+        req.force_active,
+    )
+    return {
+        "status": "maintenance_window_active",
+        "issuer_bank": req.issuer_bank.upper(),
+        "window_hours": [req.start_hour, req.end_hour],
+        "force_active": req.force_active,
+    }
+
+
 @app.post("/v1/gateways/register")
 async def register_gateway(req: NewGatewayRequest) -> Dict[str, str | float]:
     router_engine.register_new_gateway(req.gateway_name, req.mdr_rate)
@@ -136,12 +189,17 @@ async def inject_chaos(req: ChaosConfigRequest) -> Dict[str, object]:
         "failure_rate": req.failure_rate,
         "extra_latency_ms": req.extra_latency_ms,
     }
-    return {"status": "chaos_active", "gateway": req.gateway, "rules": circuit_breaker.chaos_rules[req.gateway]}
+    return {
+        "status": "chaos_active",
+        "gateway": req.gateway,
+        "rules": circuit_breaker.chaos_rules[req.gateway],
+    }
 
 
 @app.post("/v1/chaos/reset")
 async def reset_chaos() -> Dict[str, str]:
     circuit_breaker.chaos_rules.clear()
+    predictive_radar.reset_signals()
     return {"status": "all_gateways_recovered"}
 
 
@@ -158,6 +216,10 @@ async def get_metrics() -> Dict[str, object]:
             "lifetime_sr": round(succ / total, 4) if total else 1.0,
             "cold_start_mode": total < router_engine.cold_start_min_txns,
             "circuit": circuit_breaker.get_health_summary(gw),
+            "predictive_radar": predictive_radar.get_gateway_summary(gw),
             "chaos": circuit_breaker.chaos_rules.get(gw, {"failure_rate": 0.0, "extra_latency_ms": 0.0}),
         }
-    return {"gateways": summary}
+    return {
+        "active_policy": router_engine.policy_mode,
+        "gateways": summary,
+    }
