@@ -4,6 +4,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from .circuit_breaker import GatewayCircuitBreaker
+from .copilot_agent import PolicyStore
 from .db import StateStore
 from .onnx_scorer import OnnxSuccessScorer
 from .predictive_radar import PredictiveFailureRadar
@@ -17,6 +18,7 @@ class AdaptiveBanditRouter:
         circuit_breaker: GatewayCircuitBreaker,
         onnx_scorer: OnnxSuccessScorer,
         predictive_radar: Optional[PredictiveFailureRadar] = None,
+        policy_store: Optional[PolicyStore] = None,
         alpha: float = 0.35,
         ts_scale: float = 0.25,
         cost_weight: float = 2.5,
@@ -30,6 +32,7 @@ class AdaptiveBanditRouter:
         self.cb = circuit_breaker
         self.onnx = onnx_scorer
         self.radar = predictive_radar or PredictiveFailureRadar()
+        self.policy_store = policy_store or PolicyStore()
         self.alpha = alpha
         self.ts_scale = ts_scale
         self.cost_weight = cost_weight
@@ -185,7 +188,7 @@ class AdaptiveBanditRouter:
         degrading_gws = [gw for gw in healthy if risks[gw] >= 0.50]
         stable_gws = [gw for gw in healthy if risks[gw] < 0.50]
 
-        # 3. 5% Low-Value Recovery Probe for DEGRADING gateways so latency recovery is observed
+        # 3. 5% Low-Value Recovery Probe for DEGRADING gateways
         if degrading_gws and stable_gws and ctx.amount < 1000.0 and random.random() < 0.05:
             probe_gw = min(degrading_gws, key=lambda g: risks[g])
             return (
@@ -229,7 +232,7 @@ class AdaptiveBanditRouter:
                 f"Cold-start 5% exploration cap selected {chosen} (MDR {self.mdr_rates[chosen]*100:.2f}%).",
             )
 
-        # 5. High-Value GMV Shield: protect large orders from degrading gateways
+        # 5. High-Value GMV Shield
         gmv_shielded = False
         if ctx.amount >= self.high_value_threshold and degrading_gws and stable_gws:
             candidates = [gw for gw in warm_gateways if gw in stable_gws] or stable_gws
@@ -237,7 +240,12 @@ class AdaptiveBanditRouter:
         else:
             candidates = warm_gateways if warm_gateways else healthy
 
-        # 6. Contextual Bandit (Thompson Sampling or LinUCB) + ONNX Prior + MDR + Predictive Risk
+        # 6. Sub-0.1ms Merchant Co-Pilot Policy Guardrails
+        candidates, preferred_gws, policy_notes = self.policy_store.evaluate(
+            ctx, candidates, self.mdr_rates
+        )
+
+        # 7. Contextual Bandit (Thompson Sampling or LinUCB) + ONNX Prior + MDR + Predictive Risk
         scores: Dict[str, float] = {}
         raw_scores_no_risk: Dict[str, float] = {}
         sr_preds: Dict[str, float] = {}
@@ -247,18 +255,26 @@ class AdaptiveBanditRouter:
             onnx_sr = self.onnx.predict_sr(ctx, gw)
             mdr_penalty = self.cost_weight * self.mdr_rates[gw]
             risk_penalty = self.risk_weight * risks[gw]
+            policy_boost = 0.35 if gw in preferred_gws else 0.0
 
             sr_preds[gw] = onnx_sr
-            raw_scores_no_risk[gw] = bandit_val + (0.20 * onnx_sr) - mdr_penalty
+            raw_scores_no_risk[gw] = bandit_val + (0.20 * onnx_sr) - mdr_penalty + policy_boost
             scores[gw] = raw_scores_no_risk[gw] - risk_penalty
 
         ranked = sorted(candidates, key=scores.get, reverse=True)
         chosen = ranked[0]
-        fallbacks = [g for g in ranked[1:] + [d for d in degrading_gws if d not in ranked] if g != chosen]
+        fallbacks = [
+            g for g in ranked[1:] + [d for d in healthy if d not in ranked] if g != chosen
+        ]
 
-        # Determine if predictive radar altered the winning gateway
         unpenalized_winner = max(raw_scores_no_risk, key=raw_scores_no_risk.get)
-        if gmv_shielded:
+        if policy_notes:
+            strategy = "POLICY_GUARDRAIL_OPTIMIZED"
+            reason = (
+                f"Co-Pilot Policy active ({'; '.join(policy_notes)}); "
+                f"routed to {chosen} via {active_policy}."
+            )
+        elif gmv_shielded:
             bypassed = ", ".join(f"{g} (risk {risks[g]:.2f})" for g in degrading_gws)
             strategy = "HIGH_VALUE_GMV_SHIELD"
             reason = (
