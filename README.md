@@ -52,3 +52,5 @@ rautiq-router/
 ├── simulator/dashboard.py   # 4-Tab Streamlit Command Center & Chaos Console
 ├── deploy/                  # Docker Compose + Mumbai (ap-south-1) K8s manifests
 └── scripts/                 # Concurrent p50/p95/p99 latency benchmark tool
+
+© 2026 Rajnish Kumar. All Rights Reserved — Open for Portfolio & Technical Evaluation Only.
