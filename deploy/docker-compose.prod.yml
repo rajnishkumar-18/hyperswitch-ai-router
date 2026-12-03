@@ -1,0 +1,48 @@
+version: "3.9"
+
+services:
+  redis:
+    image: redis:7.2-alpine
+    container_name: rautiq-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.1.4
+    container_name: rautiq-kafka-bus
+    command:
+      - redpanda
+      - start
+      - --smp 1
+      - --memory 512M
+      - --overprovisioned
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092"
+
+  control-plane:
+    build:
+      context: ../backend
+    container_name: rautiq-control-plane
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BROKERS=redpanda:9092
+    depends_on:
+      - redis
+      - redpanda
+
+  rust-hotpath:
+    image: rust:1.82-slim
+    container_name: rautiq-rust-hotpath
+    working_dir: /app
+    volumes:
+      - ../rust-router:/app
+    command: ["cargo", "run", "--release"]
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redis
