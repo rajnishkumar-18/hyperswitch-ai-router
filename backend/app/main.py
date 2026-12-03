@@ -17,6 +17,7 @@ from .schemas import (
     PaymentContext,
     RouteResponse,
 )
+from .security import ZeroPanPCIMiddleware
 
 load_dotenv()
 
@@ -34,11 +35,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Hyperswitch Adaptive Smart Payment Router",
-    version="1.0.0",
+    title="Rautiq — Autonomous AI Payment Router",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
+# Register Zero-PAN middleware before CORS so 400 PCI responses still include CORS headers
+app.add_middleware(ZeroPanPCIMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -46,11 +49,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.get("/")
-async def root() -> Dict[str, str]:
+async def root() -> Dict[str, object]:
     return {
-        "service": "Hyperswitch AI Adaptive Payment Router",
+        "service": "Rautiq — Autonomous AI Payment Router",
+        "version": "2.0.0",
         "status": "live",
+        "pci_boundary": "zero_pan_enforced",
+        "compatible_with": ["Hyperswitch", "Stripe", "Razorpay", "Custom Orchestrators"],
         "health": "/health",
         "docs": "/docs",
     }
@@ -60,8 +67,10 @@ async def root() -> Dict[str, str]:
 async def health_check() -> Dict[str, str]:
     return {
         "status": "ok",
+        "service": "rautiq-router",
         "redis_mode": "upstash_lua" if state_store.redis_client else "local_ram",
         "onnx_loaded": str(onnx_scorer.session is not None),
+        "pci_guardrail": "active",
     }
 
 

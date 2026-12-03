@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Hyperswitch AI Smart Router", layout="wide")
+st.set_page_config(page_title="Rautiq — Autonomous AI Payment Router", layout="wide")
 
 
 def get_api_url() -> str:
@@ -18,6 +18,7 @@ def get_api_url() -> str:
     except Exception:
         pass
     return os.getenv("API_URL", "https://hyperswitch-ai-router.onrender.com").rstrip("/")
+
 
 API_URL = get_api_url()
 
@@ -95,11 +96,11 @@ def send_batch(n: int = 8):
     st.session_state.history = st.session_state.history[-300:]
 
 
-st.title("Hyperswitch AI Adaptive Payment Router - Live Chaos Console")
-st.caption(f"Connected Backend: {API_URL}")
+st.title("Rautiq — Autonomous AI Payment Router")
+st.caption(f"Live Chaos Console | Zero-PAN PCI Guardrail Active | Backend: {API_URL}")
 
 with st.sidebar:
-    st.header("Chaos & Traffic Controls")
+    st.header("Rautiq Chaos & Traffic Controls")
     if st.button("Start / Pause Live Traffic", type="primary", use_container_width=True):
         st.session_state.streaming = not st.session_state.streaming
     if st.button("Send 20 Transactions Now", use_container_width=True):
@@ -129,7 +130,7 @@ ai_sr = df["ai_ok"].tail(40).mean() * 100 if len(df) else 100.0
 st_sr = df["static_ok"].tail(40).mean() * 100 if len(df) else 100.0
 avg_lat = df["latency_ms"].tail(40).mean() if len(df) else 0.0
 
-c1.metric("AI Router Rolling SR", f"{ai_sr:.1f}%", f"{ai_sr - st_sr:+.1f}% vs Static")
+c1.metric("Rautiq Rolling SR", f"{ai_sr:.1f}%", f"{ai_sr - st_sr:+.1f}% vs Static")
 c2.metric("Saved GMV (Protected Revenue)", f"Rs {st.session_state.saved_gmv:,.0f}")
 c3.metric("Net MDR Savings", f"Rs {st.session_state.saved_mdr:,.0f}")
 c4.metric("Avg Decision Latency", f"{avg_lat:.2f} ms", "Target: under 10 ms")
@@ -139,7 +140,7 @@ if len(df) >= 5:
     df["static_rolling_sr"] = df["static_ok"].rolling(20, min_periods=1).mean() * 100
 
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=df["tick"], y=df["ai_rolling_sr"], name="AI Bandit Router (Self-Healing)", line=dict(color="#00C853", width=3)))
+    fig.add_trace(go.Scatter(x=df["tick"], y=df["ai_rolling_sr"], name="Rautiq AI Router (Self-Healing)", line=dict(color="#00C853", width=3)))
     fig.add_trace(go.Scatter(x=df["tick"], y=df["static_rolling_sr"], name="Static Rule Router", line=dict(color="#FF5252", width=2, dash="dash")))
     fig.update_layout(height=360, yaxis_title="Success Rate (%)", yaxis_range=[30, 102], xaxis_title="Transaction Stream")
     st.plotly_chart(fig, use_container_width=True)
